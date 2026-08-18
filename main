@@ -1,0 +1,679 @@
+"""
+Tic-Tac-Toe (Jeu du Morpion)
+Application Tkinter - Jeu pour 2 joueurs sur le même ordinateur
+Interface moderne et épurée
+
+Auteur: Copilot
+Année: 2024
+"""
+
+import tkinter as tk
+from tkinter import messagebox
+
+# ========== CONFIGURATION ET COULEURS ==========
+
+# Palette de couleurs modernes (Dark Mode)
+BG_COLOR = "#0F172A"           # Fond principal (noir-bleu)
+CARD_COLOR = "#1E293B"         # Carte/Panel (bleu-gris foncé)
+CELL_COLOR = "#263449"         # Cases normales
+CELL_HOVER = "#334155"         # Cases au survol
+X_COLOR = "#60A5FA"            # Bleu pour X
+O_COLOR = "#FB7185"            # Rose pour O
+WIN_COLOR = "#22C55E"          # Vert pour victoire
+WIN_CELL_BG = "#14532D"        # Fond vert subtil pour victoire
+TEXT_PRIMARY = "#F8FAFC"       # Texte principal (blanc)
+TEXT_SECONDARY = "#94A3B8"     # Texte secondaire (gris)
+PRIMARY_BUTTON = "#3B82F6"     # Bouton principal (bleu)
+PRIMARY_BUTTON_HOVER = "#60A5FA"  # Bouton principal au survol
+SECONDARY_BUTTON = "#334155"   # Bouton secondaire
+SECONDARY_BUTTON_HOVER = "#475569"  # Bouton secondaire au survol
+
+# Dimensions et polices
+WINDOW_WIDTH = 520
+WINDOW_HEIGHT = 700
+GRID_SIZE = 130  # Taille de chaque case
+CELL_PADDING = 5  # Espacement entre les cases
+FONT_TITLE = ("Segoe UI", 28, "bold")
+FONT_SUBTITLE = ("Segoe UI", 11)
+FONT_STATUS_LABEL = ("Segoe UI", 11, "bold")
+FONT_STATUS_VALUE = ("Segoe UI", 32, "bold")
+FONT_SCORE = ("Segoe UI", 18, "bold")
+FONT_BUTTON_CELL = ("Segoe UI", 48, "bold")
+FONT_CONTROL = ("Segoe UI", 11)
+
+# ========== VARIABLES GLOBALES (État du jeu) ==========
+
+# Grille du jeu: liste 2D 3x3
+# Contient "" (vide), "X" ou "O"
+board = [
+    ["", "", ""],
+    ["", "", ""],
+    ["", "", ""]
+]
+
+# Matrice des boutons Tkinter: liste 2D 3x3
+# buttons[row][col] contient le widget Button
+buttons = [
+    [None, None, None],
+    [None, None, None],
+    [None, None, None]
+]
+
+# Joueur actuel: "X" ou "O"
+current_player = "X"
+
+# Score de chaque joueur
+score = {"X": 0, "O": 0}
+
+# État: jeu en cours ou terminé
+game_over = False
+
+# Widgets à mettre à jour
+status_label = None
+status_value_label = None
+score_x_label = None
+score_o_label = None
+status_container = None
+
+# Positions gagnantes (pour ne pas les modifier après victoire)
+winning_positions = []
+
+# Noms des joueurs
+player_x_name = "Joueur X"
+player_o_name = "Joueur O"
+
+# Widget pour afficher le message de fin
+end_message_label = None
+
+# ========== FONCTIONS DE LOGIQUE DU JEU ==========
+
+def create_board():
+    """Crée une nouvelle grille vide."""
+    return [["", "", ""] for _ in range(3)]
+
+
+def reset_board():
+    """Réinitialise la grille à l'état vide."""
+    global board
+    board = create_board()
+
+
+def check_winner():
+    """
+    Vérifie s'il y a un gagnant.
+    
+    Retourne un tuple: (gagnant, liste_de_positions_gagnantes)
+    - gagnant: "X", "O" ou None
+    - liste_de_positions_gagnantes: [(row, col), ...] ou []
+    
+    Vérifie:
+    - Les 3 lignes
+    - Les 3 colonnes
+    - Les 2 diagonales
+    """
+    
+    # Vérifier les lignes
+    for row in range(3):
+        if (board[row][0] == board[row][1] == board[row][2] != ""):
+            winner = board[row][0]
+            positions = [(row, 0), (row, 1), (row, 2)]
+            return (winner, positions)
+    
+    # Vérifier les colonnes
+    for col in range(3):
+        if (board[0][col] == board[1][col] == board[2][col] != ""):
+            winner = board[0][col]
+            positions = [(0, col), (1, col), (2, col)]
+            return (winner, positions)
+    
+    # Vérifier la diagonale principale (haut-gauche → bas-droite)
+    if (board[0][0] == board[1][1] == board[2][2] != ""):
+        winner = board[0][0]
+        positions = [(0, 0), (1, 1), (2, 2)]
+        return (winner, positions)
+    
+    # Vérifier la diagonale secondaire (haut-droite → bas-gauche)
+    if (board[0][2] == board[1][1] == board[2][0] != ""):
+        winner = board[0][2]
+        positions = [(0, 2), (1, 1), (2, 0)]
+        return (winner, positions)
+    
+    # Pas de gagnant
+    return (None, [])
+
+
+def check_draw():
+    """
+    Vérifie s'il y a un match nul.
+    Retourne True si toutes les cases sont occupées.
+    """
+    for row in range(3):
+        for col in range(3):
+            if board[row][col] == "":
+                return False  # Au moins une case vide, pas de match nul
+    return True  # Toutes les cases occupées, c'est un match nul
+
+
+def change_player():
+    """Change le joueur actuel."""
+    global current_player
+    current_player = "O" if current_player == "X" else "X"
+
+
+def handle_click(row, col):
+    """
+    Gère le clic sur une case.
+    
+    - Vérifie que la partie n'est pas terminée
+    - Vérifie que la case est vide
+    - Place le symbole du joueur
+    - Vérifie victoire ou match nul
+    - Change de joueur
+    """
+    global game_over, current_player, score, winning_positions
+    
+    # Ne rien faire si la partie est terminée
+    if game_over:
+        return
+    
+    # Ne rien faire si la case est déjà occupée
+    if board[row][col] != "":
+        return
+    
+    # Placer le symbole du joueur actuel
+    board[row][col] = current_player
+    
+    # Mettre à jour l'affichage
+    update_button_display(row, col)
+    
+    # Vérifier s'il y a un gagnant
+    winner, winning_pos = check_winner()
+    if winner:
+        game_over = True
+        winning_positions = winning_pos
+        score[winner] += 1
+        update_status()
+        highlight_winner(winning_positions)
+        disable_buttons()
+        update_score_display()
+        return
+    
+    # Vérifier s'il y a un match nul
+    if check_draw():
+        game_over = True
+        update_status()
+        disable_buttons()
+        return
+    
+    # Changer de joueur
+    change_player()
+    update_status()
+
+
+def end_game():
+    """
+    Gère la fin de partie.
+    Désactive tous les boutons et met à jour le score.
+    """
+    global game_over
+    game_over = True
+    disable_buttons()
+    update_score_display()
+
+
+def new_game():
+    """
+    Démarre une nouvelle partie.
+    - Réinitialise la grille
+    - Réinitialise le joueur à "X"
+    - Réinitialise l'état game_over
+    - Nettoie l'affichage des boutons
+    - Réactive tous les boutons
+    """
+    global board, current_player, game_over, winning_positions, end_message_label
+    
+    reset_board()
+    current_player = "X"
+    game_over = False
+    winning_positions = []
+    
+    # Réinitialiser l'affichage de tous les boutons
+    for row in range(3):
+        for col in range(3):
+            update_button_display(row, col)
+    
+    # Réinitialiser le message de fin
+    if end_message_label:
+        end_message_label.config(text="")
+    
+    enable_buttons()
+    update_status()
+
+
+def reset_score():
+    """
+    Réinitialise le score.
+    Affiche une confirmation avant de réinitialiser.
+    """
+    global score
+    
+    if messagebox.askyesno("Réinitialiser", "Êtes-vous sûr de vouloir réinitialiser le score ?"):
+        score = {"X": 0, "O": 0}
+        update_score_display()
+        new_game()
+
+
+# ========== FONCTIONS D'INTERFACE GRAPHIQUE ==========
+
+def update_status():
+    """
+    Met à jour le label de statut.
+    Affiche:
+    - "À TON TOUR" avec le nom du joueur actuel si la partie est en cours
+    - Le résultat de la partie (victoire ou match nul) avec le nom du gagnant
+    """
+    global status_label, status_value_label, end_message_label
+    
+    if status_label is None or status_value_label is None:
+        return
+    
+    if not game_over:
+        current_name = player_x_name if current_player == "X" else player_o_name
+        status_label.config(text="À TON TOUR")
+        status_value_label.config(text=current_name)
+        # Changer la couleur selon le joueur
+        if current_player == "X":
+            status_value_label.config(fg=X_COLOR)
+        else:
+            status_value_label.config(fg=O_COLOR)
+    else:
+        # Vérifier le gagnant
+        winner, _ = check_winner()
+        if winner:
+            winner_name = player_x_name if winner == "X" else player_o_name
+            status_label.config(text="🎉 VICTOIRE !")
+            status_value_label.config(text=winner_name, fg=WIN_COLOR)
+            if end_message_label:
+                end_message_label.config(text=f"✨ {winner_name} a gagné ! ✨")
+        else:
+            status_label.config(text="🤝 MATCH NUL")
+            status_value_label.config(text="")
+            if end_message_label:
+                end_message_label.config(text="🤝 Match nul entre les joueurs !")
+
+
+def update_button_display(row, col):
+    """
+    Met à jour l'affichage d'un bouton.
+    Affiche le symbole (X ou O) avec la bonne couleur.
+    """
+    button = buttons[row][col]
+    symbol = board[row][col]
+    
+    if symbol == "":
+        button.config(text="", bg=CELL_COLOR, fg=TEXT_PRIMARY)
+    elif symbol == "X":
+        button.config(text=symbol, fg=X_COLOR, bg=CELL_COLOR)
+    elif symbol == "O":
+        button.config(text=symbol, fg=O_COLOR, bg=CELL_COLOR)
+
+
+def on_cell_enter(row, col):
+    """Événement: souris entre sur une case."""
+    if board[row][col] == "" and not game_over:
+        buttons[row][col].config(bg=CELL_HOVER)
+
+
+def on_cell_leave(row, col):
+    """Événement: souris quitte une case."""
+    if board[row][col] == "":
+        buttons[row][col].config(bg=CELL_COLOR)
+
+
+def highlight_winner(winning_pos):
+    """
+    Met en évidence les 3 cases gagnantes avec une couleur verte subtile.
+    """
+    for row, col in winning_pos:
+        buttons[row][col].config(bg=WIN_CELL_BG)
+
+
+def disable_buttons():
+    """Désactive tous les boutons de la grille."""
+    for row in range(3):
+        for col in range(3):
+            buttons[row][col].config(state="disabled")
+            buttons[row][col].unbind("<Enter>")
+            buttons[row][col].unbind("<Leave>")
+
+
+def enable_buttons():
+    """Réactive tous les boutons de la grille et ajoute le hover."""
+    for row in range(3):
+        for col in range(3):
+            buttons[row][col].config(state="normal")
+            buttons[row][col].bind("<Enter>", lambda e, r=row, c=col: on_cell_enter(r, c))
+            buttons[row][col].bind("<Leave>", lambda e, r=row, c=col: on_cell_leave(r, c))
+
+
+def update_score_display():
+    """Met à jour l'affichage du score."""
+    global score_x_label, score_o_label
+    
+    if score_x_label is None or score_o_label is None:
+        return
+    
+    score_x_label.config(text=str(score["X"]))
+    score_o_label.config(text=str(score["O"]))
+
+
+def ask_player_names():
+    """Demande aux joueurs d'entrer leurs noms."""
+    global player_x_name, player_o_name
+    
+    # Créer une fenêtre de dialogue
+    name_window = tk.Toplevel(root)
+    name_window.title("Entrer les noms des joueurs")
+    name_window.geometry("450x300")
+    name_window.config(bg=BG_COLOR)
+    
+    # Centrer la fenêtre
+    name_window.update_idletasks()
+    width = name_window.winfo_width()
+    height = name_window.winfo_height()
+    x = (name_window.winfo_screenwidth() // 2) - (width // 2)
+    y = (name_window.winfo_screenheight() // 2) - (height // 2)
+    name_window.geometry(f"{width}x{height}+{x}+{y}")
+    
+    # Titre
+    title = tk.Label(name_window, text="Noms des joueurs", font=("Segoe UI", 18, "bold"), bg=BG_COLOR, fg=TEXT_PRIMARY)
+    title.pack(pady=15)
+    
+    # Joueur X
+    x_label = tk.Label(name_window, text="Nom du joueur X (Bleu):", font=("Segoe UI", 11), bg=BG_COLOR, fg=X_COLOR)
+    x_label.pack(pady=(10, 5))
+    x_entry = tk.Entry(name_window, font=("Segoe UI", 11), fg=TEXT_PRIMARY, bg=CARD_COLOR, width=25)
+    x_entry.pack(pady=(0, 15))
+    x_entry.insert(0, "Joueur X")
+    
+    # Joueur O
+    o_label = tk.Label(name_window, text="Nom du joueur O (Rose):", font=("Segoe UI", 11), bg=BG_COLOR, fg=O_COLOR)
+    o_label.pack(pady=(10, 5))
+    o_entry = tk.Entry(name_window, font=("Segoe UI", 11), fg=TEXT_PRIMARY, bg=CARD_COLOR, width=25)
+    o_entry.pack(pady=(0, 15))
+    o_entry.insert(0, "Joueur O")
+    
+    def save_names():
+        """Sauvegarde les noms et ferme la fenêtre."""
+        global player_x_name, player_o_name
+        player_x_name = x_entry.get() or "Joueur X"
+        player_o_name = o_entry.get() or "Joueur O"
+        update_status()
+        name_window.destroy()
+    
+    # Bouton OK
+    ok_btn = tk.Button(
+        name_window,
+        text="Commencer le jeu",
+        font=("Segoe UI", 11),
+        bg=PRIMARY_BUTTON,
+        fg=TEXT_PRIMARY,
+        command=save_names,
+        relief="flat",
+        bd=0,
+        highlightthickness=0,
+        padx=20,
+        pady=8,
+        cursor="hand2"
+    )
+    ok_btn.pack(pady=15)
+
+
+# ========== CRÉATION DE LA FENÊTRE PRINCIPALE ==========
+
+root = tk.Tk()
+root.title("Tic-Tac-Toe")
+root.geometry(f"{WINDOW_WIDTH}x{WINDOW_HEIGHT}")
+root.config(bg=BG_COLOR)
+root.minsize(450, 600)
+
+# Centrer la fenêtre sur l'écran
+root.update_idletasks()
+width = root.winfo_width()
+height = root.winfo_height()
+x = (root.winfo_screenwidth() // 2) - (width // 2)
+y = (root.winfo_screenheight() // 2) - (height // 2)
+root.geometry(f"{WINDOW_WIDTH}x{WINDOW_HEIGHT}+{x}+{y}")
+
+# ========== CRÉATION DES WIDGETS ==========
+
+# --- CONTENEUR PRINCIPAL ---
+main_frame = tk.Frame(root, bg=BG_COLOR)
+main_frame.pack(fill=tk.BOTH, padx=0, pady=0)  # Ne pas expand verticalement
+
+# --- HEADER ---
+header_frame = tk.Frame(main_frame, bg=BG_COLOR)
+header_frame.pack(pady=(12, 5))
+
+title_label = tk.Label(
+    header_frame,
+    text="TIC-TAC-TOE",
+    font=FONT_TITLE,
+    bg=BG_COLOR,
+    fg=TEXT_PRIMARY
+)
+title_label.pack()
+
+subtitle_label = tk.Label(
+    header_frame,
+    text="Le jeu du morpion",
+    font=FONT_SUBTITLE,
+    bg=BG_COLOR,
+    fg=TEXT_SECONDARY
+)
+subtitle_label.pack(pady=(1, 0))
+
+# --- STATUT DU JEU (carte compacte) ---
+status_container = tk.Frame(main_frame, bg=CARD_COLOR, highlightthickness=0)
+status_container.pack(pady=(8, 12), padx=20, fill=tk.X)
+
+status_label = tk.Label(
+    status_container,
+    text="À TON TOUR",
+    font=FONT_STATUS_LABEL,
+    bg=CARD_COLOR,
+    fg=TEXT_SECONDARY
+)
+status_label.pack(pady=(8, 2))
+
+status_value_label = tk.Label(
+    status_container,
+    text="X",
+    font=FONT_STATUS_VALUE,
+    bg=CARD_COLOR,
+    fg=X_COLOR
+)
+status_value_label.pack(pady=(0, 8))
+
+# --- GRILLE DE JEU (TAILLE FIXE) ---
+# Frame conteneur avec padding
+board_container = tk.Frame(main_frame, bg=BG_COLOR)
+board_container.pack(pady=(0, 12))
+
+# Frame de la grille avec taille fixe (360 × 360)
+grid_frame = tk.Frame(board_container, bg=CARD_COLOR, width=360, height=360, highlightthickness=0)
+grid_frame.pack()
+grid_frame.pack_propagate(False)  # Empêcher l'étirement
+
+# Frame interne pour les boutons
+grid_inner = tk.Frame(grid_frame, bg=CARD_COLOR)
+grid_inner.pack(pady=10, padx=10, fill=tk.BOTH, expand=True)
+
+# Créer la grille 3x3 de boutons
+for row in range(3):
+    for col in range(3):
+        def on_click(r=row, c=col):
+            handle_click(r, c)
+        
+        button = tk.Button(
+            grid_inner,
+            text="",
+            font=FONT_BUTTON_CELL,
+            bg=CELL_COLOR,
+            fg=TEXT_PRIMARY,
+            command=on_click,
+            relief="flat",
+            bd=0,
+            highlightthickness=0,
+            activebackground=CELL_HOVER,
+            activeforeground=TEXT_PRIMARY,
+            cursor="hand2"
+        )
+        button.grid(row=row, column=col, padx=5, pady=5, sticky="nsew")
+        buttons[row][col] = button
+        # Ajouter les événements de hover
+        button.bind("<Enter>", lambda e, r=row, c=col: on_cell_enter(r, c))
+        button.bind("<Leave>", lambda e, r=row, c=col: on_cell_leave(r, c))
+
+# Configurer les lignes et colonnes pour une grille carrée
+for i in range(3):
+    grid_inner.grid_rowconfigure(i, weight=1)
+    grid_inner.grid_columnconfigure(i, weight=1)
+
+# --- SCORE (carte compacte) ---
+score_container = tk.Frame(main_frame, bg=CARD_COLOR, highlightthickness=0)
+score_container.pack(pady=(0, 12), padx=20, fill=tk.X)
+
+score_inner = tk.Frame(score_container, bg=CARD_COLOR)
+score_inner.pack(pady=8)
+
+# Score X
+score_x_frame = tk.Frame(score_inner, bg=CARD_COLOR)
+score_x_frame.pack(side=tk.LEFT, padx=15)
+
+tk.Label(
+    score_x_frame,
+    text="X",
+    font=("Segoe UI", 12),
+    bg=CARD_COLOR,
+    fg=X_COLOR
+).pack()
+
+score_x_label = tk.Label(
+    score_x_frame,
+    text="0",
+    font=("Segoe UI", 16, "bold"),
+    bg=CARD_COLOR,
+    fg=X_COLOR
+)
+score_x_label.pack()
+
+# Séparateur
+tk.Label(
+    score_inner,
+    text="MATCHS",
+    font=("Segoe UI", 9),
+    bg=CARD_COLOR,
+    fg=TEXT_SECONDARY
+).pack(side=tk.LEFT, padx=15)
+
+# Score O
+score_o_frame = tk.Frame(score_inner, bg=CARD_COLOR)
+score_o_frame.pack(side=tk.LEFT, padx=15)
+
+tk.Label(
+    score_o_frame,
+    text="O",
+    font=("Segoe UI", 12),
+    bg=CARD_COLOR,
+    fg=O_COLOR
+).pack()
+
+score_o_label = tk.Label(
+    score_o_frame,
+    text="0",
+    font=("Segoe UI", 16, "bold"),
+    bg=CARD_COLOR,
+    fg=O_COLOR
+)
+score_o_label.pack()
+
+# --- MESSAGE DE FIN DE PARTIE ---
+end_message_label = tk.Label(
+    main_frame,
+    text="",
+    font=("Segoe UI", 14, "bold"),
+    bg=BG_COLOR,
+    fg=WIN_COLOR
+)
+end_message_label.pack(pady=(8, 12))
+
+# --- BOUTONS DE CONTRÔLE ---
+button_frame = tk.Frame(main_frame, bg=BG_COLOR)
+button_frame.pack(pady=(0, 20), fill=tk.X)
+
+# Fonction helper pour créer des boutons avec hover
+def create_button(parent, text, command, is_primary=True):
+    """Crée un bouton avec gestion du hover."""
+    if is_primary:
+        bg_normal = PRIMARY_BUTTON
+        bg_hover = PRIMARY_BUTTON_HOVER
+        fg_color = TEXT_PRIMARY
+    else:
+        bg_normal = SECONDARY_BUTTON
+        bg_hover = SECONDARY_BUTTON_HOVER
+        fg_color = TEXT_PRIMARY
+    
+    btn = tk.Button(
+        parent,
+        text=text,
+        font=FONT_CONTROL,
+        bg=bg_normal,
+        fg=fg_color,
+        command=command,
+        relief="flat",
+        bd=0,
+        highlightthickness=0,
+        padx=20,
+        pady=10,
+        cursor="hand2",
+        activebackground=bg_hover,
+        activeforeground=fg_color
+    )
+    
+    # Gérer le hover manuellement pour un effet plus subtil
+    def on_enter(e):
+        btn.config(bg=bg_hover)
+    
+    def on_leave(e):
+        btn.config(bg=bg_normal)
+    
+    btn.bind("<Enter>", on_enter)
+    btn.bind("<Leave>", on_leave)
+    
+    return btn
+
+# Nouveau bouton partie
+new_game_button = create_button(
+    button_frame,
+    "Nouvelle partie",
+    new_game,
+    is_primary=True
+)
+new_game_button.pack(pady=6)
+
+# Réinitialiser score
+reset_score_button = create_button(
+    button_frame,
+    "Réinitialiser le score",
+    reset_score,
+    is_primary=False
+)
+reset_score_button.pack(pady=6)
+
+# ========== BOUCLE PRINCIPALE ==========
+
+if __name__ == "__main__":
+    # Demander les noms des joueurs au démarrage (une seule fois)
+    ask_player_names()
+    root.mainloop()
